@@ -1,6 +1,8 @@
 import unittest
 
-from placas import baud_de, core_de, fqbn_de, info_placa, nombres_placas
+from placas import (
+    baud_de, core_de, fqbn_de, info_placa, librerias_de, nombres_placas,
+)
 
 
 class PlacasTests(unittest.TestCase):
@@ -12,6 +14,10 @@ class PlacasTests(unittest.TestCase):
         self.assertEqual(fqbn_de(nombre), "esp32:esp32:esp32")
         self.assertEqual(baud_de(nombre), 115200)
         self.assertEqual(core_de(nombre), "esp32:esp32")
+        self.assertEqual(
+            librerias_de(nombre),
+            ("Adafruit SSD1306", "Adafruit NeoPixel"),
+        )
 
 
 if __name__ == "__main__":

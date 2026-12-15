@@ -1,6 +1,7 @@
 import tempfile
 import unittest
 from pathlib import Path
+import sys
 from unittest.mock import patch
 
 import build_manager
@@ -35,6 +36,24 @@ class BuildManagerTests(unittest.TestCase):
                 self.assertFalse(build_manager.cli_disponible())
                 with self.assertRaises(FileNotFoundError):
                     build_manager._cmd_base()
+
+    def test_ejecuta_comando_expone_el_proceso_para_cancelarlo(self):
+        procesos = []
+
+        def detener(proceso):
+            procesos.append(proceso)
+            if proceso is not None:
+                proceso.terminate()
+
+        codigo = build_manager.ejecutar_comando(
+            [sys.executable, "-c", "import time; time.sleep(30)"],
+            lambda _linea: None,
+            on_proceso=detener,
+        )
+
+        self.assertNotEqual(codigo, 0)
+        self.assertIsNotNone(procesos[0])
+        self.assertIsNone(procesos[-1])
 
 
 if __name__ == "__main__":

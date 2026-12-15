@@ -1,8 +1,8 @@
 # Empaquetar Integrated
 
 Los instaladores empaquetan la aplicación y Arduino CLI. Los cores de Arduino y
-sus bibliotecas se descargan la primera vez que se instalan desde el menú
-**Proyecto → Instalar core de la placa actual**.
+las bibliotecas requeridas por el kit educativo (OLED y matriz LED) se descargan
+desde el menú **Proyecto → Instalar soporte de la placa actual**.
 
 ## Windows
 

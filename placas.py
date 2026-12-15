@@ -22,6 +22,13 @@ CORE_INDEX_URLS = [
     "https://arduino.esp8266.com/stable/package_esp8266com_index.json",
 ]
 
+LIBRERIAS_POR_PLACA = {
+    "kit_educativo_pequeños_ingenieros": (
+        "Adafruit SSD1306",
+        "Adafruit NeoPixel",
+    ),
+}
+
 
 def nombres_placas():
     return list(PLACAS.keys())
@@ -44,3 +51,7 @@ def baud_de(nombre: str, default: int = 115200):
 def core_de(nombre: str):
     info = PLACAS.get(nombre)
     return info[2] if info else None
+
+
+def librerias_de(nombre: str):
+    return LIBRERIAS_POR_PLACA.get(nombre, ())

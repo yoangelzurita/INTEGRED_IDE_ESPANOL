@@ -8,6 +8,7 @@ AppId={{B1E4F7F1-31A6-4EA3-8F4A-18CDA04AE17E}
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher=Integrated
+SetupIconFile=..\assets\integrated_logo.ico
 DefaultDirName={localappdata}\Programs\Integrated
 DefaultGroupName=Integrated
 OutputDir=output

@@ -16,7 +16,9 @@ import serial.tools.list_ports
 
 from vocabulario import BIBLIOTECA, SUGERENCIAS, REFERENCIA_LENGUAJE
 from traductor import TraductorError, traducir_codigo
-from placas import nombres_placas, fqbn_de, baud_de, core_de, CORE_INDEX_URLS
+from placas import (
+    nombres_placas, fqbn_de, baud_de, core_de, librerias_de, CORE_INDEX_URLS,
+)
 from consola import ConsolaSalida
 from ejemplos import CATEGORIAS_EJEMPLOS, codigo_ejemplo
 import build_manager as build
@@ -30,6 +32,7 @@ FILTROS_ARCHIVO = [
 ]
 BASE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
 PORTADA_PATH = BASE_DIR / "assets" / "portada_integrated.png"
+LOGO_PATH = BASE_DIR / "assets" / "integrated_logo.png"
 
 
 class LineNumberedText(tk.Frame):
@@ -149,6 +152,8 @@ class IDEInteligente(tk.Tk):
     def __init__(self):
         super().__init__()
         self.title("Integrated — Entorno de Desarrollo en Español")
+        self.logo_image = tk.PhotoImage(file=str(LOGO_PATH))
+        self.iconphoto(True, self.logo_image)
         self.minsize(1000, 650)
 
         cfg = app_config.cargar()
@@ -181,6 +186,9 @@ class IDEInteligente(tk.Tk):
         self.serial_activo = None
         self.monitor_abierto = False
         self._ocupado = False
+        self._proceso_activo = None
+        self._proceso_lock = threading.Lock()
+        self._cancelacion_operacion = threading.Event()
 
         self.configure(bg=self.bg_principal)
         self.crear_estilos_ttk()
@@ -281,7 +289,10 @@ class IDEInteligente(tk.Tk):
 
         self.menu_proyecto = tk.Menu(self.menubar, **m)
         self.menu_proyecto.add_command(label="Limpiar caché de builds", command=self.limpiar_cache_builds)
-        self.menu_proyecto.add_command(label="Instalar core de la placa actual", command=self.instalar_core_actual)
+        self.menu_proyecto.add_command(
+            label="Instalar soporte de la placa actual",
+            command=self.instalar_core_actual,
+        )
         self.menubar.add_cascade(label="Proyecto", menu=self.menu_proyecto)
 
         self.menu_ejemplos = tk.Menu(self.menubar, **m)
@@ -350,7 +361,7 @@ class IDEInteligente(tk.Tk):
 
         self.combo_placas = ttk.Combobox(
             self.header_frame, values=nombres_placas(), state="readonly",
-            width=22, font=("Segoe UI", 9),
+            width=32, font=("Segoe UI", 9),
         )
         placas = nombres_placas()
         if self.placa_inicial in placas:
@@ -385,17 +396,17 @@ class IDEInteligente(tk.Tk):
 
         self.portada_image = tk.PhotoImage(file=str(PORTADA_PATH))
         self.portada_canvas = tk.Canvas(
-            self, height=156, bg="#0F4369", highlightthickness=0, bd=0,
+            self, height=104, bg="#0F4369", highlightthickness=0, bd=0,
         )
         self.portada_canvas.pack(fill=tk.X, padx=10, pady=(8, 0))
         self.portada_canvas.create_image(0, 0, image=self.portada_image, anchor=tk.NW)
         self.portada_titulo = self.portada_canvas.create_text(
-            36, 56, anchor=tk.W, text=self.header_titulo,
-            fill=self.acento, font=("Segoe UI", 25, "bold"),
+            36, 38, anchor=tk.W, text=self.header_titulo,
+            fill=self.acento, font=("Segoe UI", 22, "bold"),
         )
         self.portada_subtitulo = self.portada_canvas.create_text(
-            38, 101, anchor=tk.W, text=self.header_subtitulo,
-            fill=self.fg_muted, font=("Segoe UI", 11),
+            38, 70, anchor=tk.W, text=self.header_subtitulo,
+            fill=self.fg_muted, font=("Segoe UI", 10),
         )
 
         # Barra de acciones visibles (no solo menú)
@@ -417,6 +428,12 @@ class IDEInteligente(tk.Tk):
         )
         self.btn_cargar.pack(side=tk.LEFT, padx=6, pady=6)
 
+        self.btn_cancelar = self._btn(
+            self.toolbar, "Cancelar tarea", self.peligro, self.cancelar_operacion,
+            state=tk.DISABLED,
+        )
+        self.btn_cancelar.pack(side=tk.LEFT, padx=6, pady=6)
+
         self.btn_exportar = self._btn(
             self.toolbar, "Exportar C++", self.bg_elevado, self.exportar_cpp,
         )
@@ -426,6 +443,11 @@ class IDEInteligente(tk.Tk):
             self.toolbar, "Biblioteca", self.bg_elevado, self.mostrar_biblioteca,
         )
         self.btn_biblioteca.pack(side=tk.LEFT, padx=6, pady=6)
+
+        self.btn_panel_cpp = self._btn(
+            self.toolbar, "Mostrar C++", self.bg_elevado, self.alternar_panel_cpp,
+        )
+        self.btn_panel_cpp.pack(side=tk.LEFT, padx=6, pady=6)
 
         # Centro
         self.main_paned = tk.PanedWindow(
@@ -439,13 +461,17 @@ class IDEInteligente(tk.Tk):
         self.notebook = ttk.Notebook(self.frame_editores)
         self.notebook.pack(fill=tk.BOTH, expand=True)
         self.notebook.bind("<Button-3>", self.mostrar_menu_pestana)
-        self.notebook.bind("<<NotebookTabChanged>>", lambda e: self._actualizar_status())
+        self.notebook.bind(
+            "<<NotebookTabChanged>>",
+            lambda _event: (self._actualizar_status(), self._actualizar_boton_cpp()),
+        )
 
         self.crear_nueva_pestana(f"proyecto_principal{EXT_PROYECTO}")
 
         # Consola
         self.frame_inferior_consola = tk.Frame(self.main_paned, bg=self.bg_principal)
         self.main_paned.add(self.frame_inferior_consola)
+        self.after_idle(self._ajustar_paneles_iniciales)
 
         cab_cons = tk.Frame(self.frame_inferior_consola, bg=self.bg_principal)
         cab_cons.pack(fill=tk.X)
@@ -460,7 +486,7 @@ class IDEInteligente(tk.Tk):
 
         self.consola_widget = scrolledtext.ScrolledText(
             self.frame_inferior_consola, wrap=tk.WORD, bg=self.bg_editor,
-            fg=self.acento, font=("Consolas", 10), height=7, bd=0,
+            fg=self.acento, font=("Consolas", 10), height=4, bd=0,
             highlightthickness=1, highlightbackground=self.bg_elevado,
         )
         self.consola_widget.pack(fill=tk.BOTH, expand=True)
@@ -559,6 +585,7 @@ class IDEInteligente(tk.Tk):
 
         frame_der = tk.Frame(sub_paned, bg=self.bg_principal)
         sub_paned.add(frame_der, width=620)
+        sub_paned.remove(frame_der)
         
         lbl_sal = tk.Label(
             frame_der, text="C++ generado", bg=self.bg_principal,
@@ -582,7 +609,7 @@ class IDEInteligente(tk.Tk):
         tab_frame.lbl_ed = lbl_ed
         tab_frame.lbl_sal = lbl_sal
         tab_frame.nombre = nombre_archivo
-        tab_frame.cpp_visible = True
+        tab_frame.cpp_visible = False
 
         self.notebook.select(tab_frame)
         self.after(100, self.traducir_pestana_activa)
@@ -950,6 +977,18 @@ class IDEInteligente(tk.Tk):
         else:
             tab.sub_paned.add(tab.frame_der)
             tab.cpp_visible = True
+        self._actualizar_boton_cpp()
+
+    def _actualizar_boton_cpp(self):
+        tab = self._tab_actual()
+        if tab and hasattr(self, "btn_panel_cpp"):
+            texto = "Ocultar C++" if tab.cpp_visible else "Mostrar C++"
+            self.btn_panel_cpp.config(text=texto)
+
+    def _ajustar_paneles_iniciales(self):
+        alto = self.main_paned.winfo_height()
+        if alto > 100:
+            self.main_paned.sash_place(0, 0, int(alto * 0.76))
 
     # ── Traducción / Build ───────────────────────────────────
     def traducir_pestana_activa(self, _event=None):
@@ -997,10 +1036,48 @@ class IDEInteligente(tk.Tk):
         state = tk.DISABLED if busy else tk.NORMAL
         self.btn_cargar.config(state=state)
         self.btn_compilar.config(state=state)
+        self.btn_cancelar.config(state=tk.NORMAL if busy else tk.DISABLED)
         if busy:
             self.barra_progreso.start(12)
         else:
             self.barra_progreso.stop()
+
+    def _iniciar_operacion(self):
+        self._cancelacion_operacion = threading.Event()
+        with self._proceso_lock:
+            self._proceso_activo = None
+        self._set_busy(True)
+
+    def _registrar_proceso(self, proceso):
+        with self._proceso_lock:
+            self._proceso_activo = proceso
+            cancelar = self._cancelacion_operacion.is_set()
+        if proceso is not None and cancelar and proceso.poll() is None:
+            proceso.terminate()
+
+    def cancelar_operacion(self):
+        if not self._ocupado:
+            return
+        self._cancelacion_operacion.set()
+        with self._proceso_lock:
+            proceso = self._proceso_activo
+        if proceso is not None and proceso.poll() is None:
+            try:
+                proceso.terminate()
+            except OSError as error:
+                self.consola.error(f"No se pudo detener el proceso: {error}")
+                messagebox.showerror("No se pudo cancelar", str(error))
+                return
+        self.consola.info("Cancelación solicitada; esperando que el proceso se detenga…")
+
+    def _finalizar_operacion_cancelada(self):
+        self.consola.info("Operación cancelada.")
+        self.consola.info(
+            "Si la carga a la placa ya había comenzado, vuelve a cargar el programa "
+            "antes de usarla."
+        )
+        self._set_busy(False)
+        self._set_status("Operación cancelada")
 
     def _ui(self, fn):
         """Ejecuta fn en el hilo de la UI."""
@@ -1024,11 +1101,18 @@ class IDEInteligente(tk.Tk):
         self.consola.limpiar()
         self.consola.info(f"Compilando [{nombre}] (caché: {sketch_dir.name})…")
         self.consola.info("Las recompilaciones reutilizan el build-path → mucho más rápido.")
-        self._set_busy(True)
+        self._iniciar_operacion()
 
         def worker():
             try:
-                code = build.ejecutar_comando(cmd, lambda l: self.consola.escribir(l))
+                code = build.ejecutar_comando(
+                    cmd,
+                    lambda l: self.consola.escribir(l),
+                    on_proceso=self._registrar_proceso,
+                )
+                if self._cancelacion_operacion.is_set():
+                    self._ui(self._finalizar_operacion_cancelada)
+                    return
                 if code == 0:
                     self._ui(lambda: (
                         self.consola.exito("Compilación correcta."),
@@ -1076,11 +1160,18 @@ class IDEInteligente(tk.Tk):
         self.consola.limpiar()
         self.consola.info(f"Compilar + cargar [{nombre}] → {puerto}")
         self.consola.info(f"Caché de build: {sketch_dir}")
-        self._set_busy(True)
+        self._iniciar_operacion()
 
         def worker():
             try:
-                code = build.ejecutar_comando(cmd_c, lambda l: self.consola.escribir(l))
+                code = build.ejecutar_comando(
+                    cmd_c,
+                    lambda l: self.consola.escribir(l),
+                    on_proceso=self._registrar_proceso,
+                )
+                if self._cancelacion_operacion.is_set():
+                    self._ui(self._finalizar_operacion_cancelada)
+                    return
                 if code != 0:
                     self._ui(lambda: (
                         self.consola.error("Compilación fallida."),
@@ -1089,7 +1180,14 @@ class IDEInteligente(tk.Tk):
                     ))
                     return
                 self.consola.exito("Compilación OK. Subiendo…")
-                code2 = build.ejecutar_comando(cmd_u, lambda l: self.consola.escribir(l))
+                code2 = build.ejecutar_comando(
+                    cmd_u,
+                    lambda l: self.consola.escribir(l),
+                    on_proceso=self._registrar_proceso,
+                )
+                if self._cancelacion_operacion.is_set():
+                    self._ui(self._finalizar_operacion_cancelada)
+                    return
                 if code2 == 0:
                     self._ui(lambda: (
                         self.consola.exito(f"Código cargado en {nombre}."),
@@ -1128,15 +1226,29 @@ class IDEInteligente(tk.Tk):
         core = core_de(nombre)
         if not core:
             return
+        librerias = librerias_de(nombre)
         self.consola.limpiar()
-        self.consola.info(f"Instalando core {core} (puede tardar)…")
-        self._set_busy(True)
+        self.consola.info(f"Instalando soporte {core} (puede tardar)…")
+        for libreria in librerias:
+            self.consola.info(f"También se instalará la biblioteca: {libreria}")
+        self._iniciar_operacion()
 
         def worker():
             try:
-                code = build.instalar_core(core, lambda l: self.consola.escribir(l), CORE_INDEX_URLS)
+                code = build.instalar_core(
+                    core,
+                    lambda l: self.consola.escribir(l),
+                    CORE_INDEX_URLS,
+                    on_proceso=self._registrar_proceso,
+                    cancel_event=self._cancelacion_operacion,
+                    libraries=librerias,
+                )
+                if self._cancelacion_operacion.is_set():
+                    self._ui(self._finalizar_operacion_cancelada)
+                    return
                 self._ui(lambda: (
-                    self.consola.exito("Core instalado.") if code == 0 else self.consola.error("Falló la instalación."),
+                    self.consola.exito("Soporte de placa instalado.")
+                    if code == 0 else self.consola.error("Falló la instalación."),
                     self._set_busy(False),
                 ))
             except Exception as e:

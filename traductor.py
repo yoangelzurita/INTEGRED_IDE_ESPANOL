@@ -12,6 +12,118 @@ TIPOS = {
     "verdadero o falso": ("bool", "false"),
 }
 OPERANDO_NUMERICO = r"(?:-?\d+(?:\.\d+)?|[A-Za-z_][A-Za-z0-9_]*)"
+MOTOR_PASO_A_PASO_CPP = """void __integratedStepperMove(long steps, bool forward) {
+  static const uint8_t sequence[8][4] = {
+    {1, 0, 0, 0}, {1, 1, 0, 0}, {0, 1, 0, 0}, {0, 1, 1, 0},
+    {0, 0, 1, 0}, {0, 0, 1, 1}, {0, 0, 0, 1}, {1, 0, 0, 1}
+  };
+  static int position = 0;
+  unsigned long count = (unsigned long)labs(steps);
+  for (unsigned long i = 0; i < count; ++i) {
+    position = (position + (forward ? 1 : 7)) % 8;
+    digitalWrite(16, sequence[position][0]);
+    digitalWrite(17, sequence[position][1]);
+    digitalWrite(5, sequence[position][2]);
+    digitalWrite(18, sequence[position][3]);
+    delay(2);
+  }
+}
+void __integratedStepperRelease() {
+  digitalWrite(16, LOW);
+  digitalWrite(17, LOW);
+  digitalWrite(5, LOW);
+  digitalWrite(18, LOW);
+}"""
+DISPLAY_7_SEGMENTOS_CPP = """void __integratedTMStart() {
+  digitalWrite(27, HIGH);
+  digitalWrite(14, HIGH);
+  delayMicroseconds(2);
+  digitalWrite(14, LOW);
+  delayMicroseconds(2);
+  digitalWrite(27, LOW);
+}
+void __integratedTMStop() {
+  digitalWrite(27, LOW);
+  digitalWrite(14, LOW);
+  delayMicroseconds(2);
+  digitalWrite(27, HIGH);
+  delayMicroseconds(2);
+  digitalWrite(14, HIGH);
+}
+void __integratedTMWrite(uint8_t value) {
+  for (uint8_t bit = 0; bit < 8; ++bit) {
+    digitalWrite(27, LOW);
+    digitalWrite(14, value & 0x01);
+    delayMicroseconds(2);
+    digitalWrite(27, HIGH);
+    delayMicroseconds(2);
+    value >>= 1;
+  }
+  digitalWrite(27, LOW);
+  pinMode(14, INPUT);
+  digitalWrite(27, HIGH);
+  delayMicroseconds(2);
+  digitalWrite(27, LOW);
+  pinMode(14, OUTPUT);
+}
+void __integratedTMShow(long value) {
+  static const uint8_t digits[10] = {
+    0x3f, 0x06, 0x5b, 0x4f, 0x66, 0x6d, 0x7d, 0x07, 0x7f, 0x6f
+  };
+  bool negative = value < 0;
+  if (value > 9999) value = 9999;
+  if (value < -999) value = -999;
+  unsigned long number = (unsigned long)(negative ? -value : value);
+  uint8_t segments[4];
+  for (int i = 3; i >= 0; --i) {
+    uint8_t digit = number % 10;
+    number /= 10;
+    segments[i] = (i < 3 && number == 0 && digit == 0) ? 0 : digits[digit];
+  }
+  if (negative) segments[0] = 0x40;
+  __integratedTMStart();
+  __integratedTMWrite(0x40);
+  __integratedTMStop();
+  __integratedTMStart();
+  __integratedTMWrite(0xc0);
+  for (uint8_t segment : segments) __integratedTMWrite(segment);
+  __integratedTMStop();
+  __integratedTMStart();
+  __integratedTMWrite(0x8f);
+  __integratedTMStop();
+}
+void __integratedTMClear() {
+  __integratedTMStart();
+  __integratedTMWrite(0x40);
+  __integratedTMStop();
+  __integratedTMStart();
+  __integratedTMWrite(0xc0);
+  for (uint8_t i = 0; i < 4; ++i) __integratedTMWrite(0x00);
+  __integratedTMStop();
+  __integratedTMStart();
+  __integratedTMWrite(0x8f);
+  __integratedTMStop();
+}"""
+ESP32_SERVO_CPP = """uint8_t __integratedServoPin;
+void __integratedServoAttach(uint8_t pin) {
+  __integratedServoPin = pin;
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  ledcAttach(pin, 50, 16);
+#else
+  ledcSetup(15, 50, 16);
+  ledcAttachPin(pin, 15);
+#endif
+}
+void __integratedServoWrite(long angle) {
+  angle = constrain(angle, 0, 180);
+  uint32_t pulseWidth = 500 + (uint32_t)angle * 2000 / 180;
+  uint32_t duty = pulseWidth * 65535UL / 20000UL;
+#if ESP_ARDUINO_VERSION_MAJOR >= 3
+  ledcWrite(__integratedServoPin, duty);
+#else
+  ledcWrite(15, duty);
+#endif
+}"""
 
 
 class TraductorError(ValueError):
@@ -44,10 +156,12 @@ def _indent(nivel: int) -> str:
     return "  " * max(nivel, 1)
 
 
-def _pin_analog(pin_val: str) -> str:
+def _pin_analog(pin_val: str, fqbn: str | None = None) -> str:
     pin_val = pin_val.upper()
+    if pin_val.startswith("GPIO"):
+        pin_val = pin_val[4:]
     if pin_val.isdigit():
-        return f"A{pin_val}"
+        return pin_val if fqbn is not None and fqbn.startswith("esp32:") else f"A{pin_val}"
     return pin_val
 
 
@@ -75,6 +189,14 @@ def traducir_codigo(
     baud_personalizado = None
     usa_serial = False
     usa_servo = False
+    usa_servo_esp32 = False
+    usa_oled = False
+    oled_iniciado = False
+    usa_matriz_led = False
+    matriz_led_iniciada = False
+    usa_display_7_segmentos = False
+    usa_motor_paso_a_paso = False
+    motor_paso_a_paso_configurado = False
     motores: dict[str, tuple[str, str, str]] = {}  # nombre → (pwm, in1, in2)
     tipos_variables: dict[str, str] = {}
     ultra_trig = None
@@ -331,11 +453,29 @@ def traducir_codigo(
                     errores.append(f"Línea {num}: servo ya configurado")
                 else:
                     usa_servo = True
-                    agregar_include("#include <Servo.h>")
-                    extras_globales.append("Servo __servoIntegrated;")
-                    cpp_setup.append(f"  __servoIntegrated.attach({m.group(1)});")
+                    if fqbn is not None and fqbn.startswith("esp32:"):
+                        usa_servo_esp32 = True
+                        agregar_include("#include <esp_arduino_version.h>")
+                        extras_globales.append(ESP32_SERVO_CPP)
+                        cpp_setup.append(f"  __integratedServoAttach({m.group(1)});")
+                    else:
+                        agregar_include("#include <Servo.h>")
+                        extras_globales.append("Servo __servoIntegrated;")
+                        cpp_setup.append(f"  __servoIntegrated.attach({m.group(1)});")
             else:
                 errores.append(f"Línea {num}: configuración de servo inválida")
+            continue
+
+        if l_lower == "configurar motor paso a paso del kit":
+            if fqbn is None or not fqbn.startswith("esp32:"):
+                errores.append(f"Línea {num}: el motor paso a paso del kit requiere una placa ESP32")
+            elif seccion_actual != "setup":
+                errores.append(f"Línea {num}: configura el motor paso a paso dentro de 'al iniciar'")
+            elif motor_paso_a_paso_configurado:
+                errores.append(f"Línea {num}: el motor paso a paso ya está configurado")
+            else:
+                usa_motor_paso_a_paso = True
+                motor_paso_a_paso_configurado = True
             continue
 
         # --- Configurar motor ---
@@ -358,8 +498,184 @@ def traducir_codigo(
                 errores.append(f"Línea {num}: configuración de motor inválida")
             continue
 
+        if l_lower == "iniciar oled del kit":
+            if fqbn is None or not fqbn.startswith("esp32:"):
+                errores.append(f"Línea {num}: la pantalla OLED del kit requiere una placa ESP32")
+            elif seccion_actual != "setup":
+                errores.append(f"Línea {num}: inicia la pantalla OLED dentro de 'al iniciar'")
+            elif oled_iniciado:
+                errores.append(f"Línea {num}: la pantalla OLED ya está iniciada")
+            else:
+                usa_oled = True
+                oled_iniciado = True
+            continue
+
+        if l_lower == "iniciar matriz led del kit":
+            if fqbn is None or not fqbn.startswith("esp32:"):
+                errores.append(f"Línea {num}: la matriz LED del kit requiere una placa ESP32")
+            elif seccion_actual != "setup":
+                errores.append(f"Línea {num}: inicia la matriz LED dentro de 'al iniciar'")
+            elif matriz_led_iniciada:
+                errores.append(f"Línea {num}: la matriz LED ya está iniciada")
+            else:
+                usa_matriz_led = True
+                matriz_led_iniciada = True
+            continue
+
         if seccion_actual == "global":
             errores.append(f"Línea {num}: '{l}' debe ir dentro de 'al iniciar' o 'repetir siempre'")
+            continue
+
+        if l_lower.startswith("mostrar en oled"):
+            m = re.fullmatch(
+                r'mostrar en oled\s+("(?:\\.|[^"\\])*")\s+x\s+(\d+)\s+y\s+(\d+)',
+                l,
+                re.IGNORECASE,
+            )
+            if not m:
+                errores.append(f'Línea {num}: usa mostrar en oled "texto" x X y Y')
+            elif not oled_iniciado:
+                errores.append(f"Línea {num}: inicia primero la pantalla OLED del kit")
+            elif seccion_actual != "loop":
+                errores.append(f"Línea {num}: escribe en la pantalla OLED dentro de 'repetir siempre'")
+            else:
+                try:
+                    texto_oled = json.loads(m.group(1))
+                except json.JSONDecodeError:
+                    errores.append(f"Línea {num}: texto OLED entre comillas no válido")
+                else:
+                    x, y = int(m.group(2)), int(m.group(3))
+                    if x > 127 or y > 63:
+                        errores.append(f"Línea {num}: las coordenadas OLED deben estar entre x=0..127 e y=0..63")
+                    else:
+                        usa_oled = True
+                        agregar(
+                            f"__integratedOled.setCursor({x}, {y}); "
+                            f"__integratedOled.print({_literal_cpp(texto_oled)});"
+                        )
+            continue
+
+        if l_lower.startswith("mostrar valor ") and " en oled" in l_lower:
+            m = re.fullmatch(
+                rf"mostrar valor\s+({OPERANDO_NUMERICO})\s+en oled\s+x\s+(\d+)\s+y\s+(\d+)",
+                l,
+                re.IGNORECASE,
+            )
+            if not m:
+                errores.append(f"Línea {num}: usa mostrar valor VARIABLE en oled x X y Y")
+            elif not oled_iniciado:
+                errores.append(f"Línea {num}: inicia primero la pantalla OLED del kit")
+            elif seccion_actual != "loop":
+                errores.append(f"Línea {num}: escribe en la pantalla OLED dentro de 'repetir siempre'")
+            else:
+                x, y = int(m.group(2)), int(m.group(3))
+                if x > 127 or y > 63:
+                    errores.append(f"Línea {num}: las coordenadas OLED deben estar entre x=0..127 e y=0..63")
+                else:
+                    usa_oled = True
+                    agregar(
+                        f"__integratedOled.setCursor({x}, {y}); "
+                        f"__integratedOled.print({m.group(1)});"
+                    )
+            continue
+
+        if l_lower in ("limpiar oled del kit", "actualizar oled del kit"):
+            if not oled_iniciado:
+                errores.append(f"Línea {num}: inicia primero la pantalla OLED del kit")
+            elif seccion_actual != "loop":
+                errores.append(f"Línea {num}: actualiza la pantalla OLED dentro de 'repetir siempre'")
+            else:
+                usa_oled = True
+                if l_lower == "limpiar oled del kit":
+                    agregar("__integratedOled.clearDisplay();")
+                else:
+                    agregar("__integratedOled.display();")
+            continue
+
+        if l_lower.startswith("pintar pixel "):
+            m = re.fullmatch(
+                rf"pintar pixel\s+(\d+)\s+rojo\s+({OPERANDO_NUMERICO})\s+verde\s+({OPERANDO_NUMERICO})\s+azul\s+({OPERANDO_NUMERICO})",
+                l,
+                re.IGNORECASE,
+            )
+            if not m:
+                errores.append(f"Línea {num}: usa pintar pixel N rojo R verde G azul B")
+            elif not matriz_led_iniciada:
+                errores.append(f"Línea {num}: inicia primero la matriz LED del kit")
+            elif seccion_actual != "loop":
+                errores.append(f"Línea {num}: pinta la matriz LED dentro de 'repetir siempre'")
+            elif int(m.group(1)) > 15:
+                errores.append(f"Línea {num}: el índice de pixel debe estar entre 0 y 15")
+            else:
+                usa_matriz_led = True
+                canales = ", ".join(
+                    f"(uint8_t)constrain((int)({m.group(i)}), 0, 255)"
+                    for i in (2, 3, 4)
+                )
+                agregar(f"__integratedMatrix.setPixelColor({m.group(1)}, {canales});")
+            continue
+
+        if l_lower in ("limpiar matriz led del kit", "actualizar matriz led del kit"):
+            if not matriz_led_iniciada:
+                errores.append(f"Línea {num}: inicia primero la matriz LED del kit")
+            elif seccion_actual != "loop":
+                errores.append(f"Línea {num}: actualiza la matriz LED dentro de 'repetir siempre'")
+            else:
+                usa_matriz_led = True
+                if l_lower == "limpiar matriz led del kit":
+                    agregar("__integratedMatrix.clear();")
+                agregar("__integratedMatrix.show();")
+            continue
+
+        if l_lower.startswith("mostrar valor ") and " en display del kit" in l_lower:
+            m = re.fullmatch(
+                rf"mostrar valor\s+({OPERANDO_NUMERICO})\s+en display del kit",
+                l,
+                re.IGNORECASE,
+            )
+            if not m:
+                errores.append(f"Línea {num}: usa mostrar valor VARIABLE en display del kit")
+            elif seccion_actual != "loop":
+                errores.append(f"Línea {num}: actualiza el display dentro de 'repetir siempre'")
+            else:
+                usa_display_7_segmentos = True
+                agregar(f"__integratedTMShow((long)({m.group(1)}));")
+            continue
+
+        if l_lower == "limpiar display del kit":
+            if seccion_actual != "loop":
+                errores.append(f"Línea {num}: actualiza el display dentro de 'repetir siempre'")
+            else:
+                usa_display_7_segmentos = True
+                agregar("__integratedTMClear();")
+            continue
+
+        if l_lower.startswith("girar motor paso a paso"):
+            m = re.fullmatch(
+                rf"girar motor paso a paso\s+({OPERANDO_NUMERICO})\s+pasos\s+(adelante|atras|atrás)",
+                l,
+                re.IGNORECASE,
+            )
+            if not m:
+                errores.append(f"Línea {num}: usa girar motor paso a paso N pasos adelante o atras")
+            elif not motor_paso_a_paso_configurado:
+                errores.append(f"Línea {num}: configura primero el motor paso a paso del kit")
+            elif seccion_actual != "loop":
+                errores.append(f"Línea {num}: mueve el motor paso a paso dentro de 'repetir siempre'")
+            else:
+                usa_motor_paso_a_paso = True
+                adelante = "true" if m.group(2).lower() == "adelante" else "false"
+                agregar(f"__integratedStepperMove((long)({m.group(1)}), {adelante});")
+            continue
+
+        if l_lower == "soltar motor paso a paso":
+            if not motor_paso_a_paso_configurado:
+                errores.append(f"Línea {num}: configura primero el motor paso a paso del kit")
+            elif seccion_actual != "loop":
+                errores.append(f"Línea {num}: suelta el motor paso a paso dentro de 'repetir siempre'")
+            else:
+                usa_motor_paso_a_paso = True
+                agregar("__integratedStepperRelease();")
             continue
 
         # --- Serial ---
@@ -435,24 +751,24 @@ def traducir_codigo(
         # --- Sensores analógicos de proyecto ---
         if l_lower.startswith("leer humedad suelo"):
             m = re.fullmatch(
-                r"leer humedad suelo\s+([A-Za-z][A-Za-z0-9]*)\s+en\s+([A-Za-z_][A-Za-z0-9_]*)",
+                r"leer humedad suelo\s+((?:GPIO)?\d+|A\d+)\s+en\s+([A-Za-z_][A-Za-z0-9_]*)",
                 l,
                 re.IGNORECASE,
             )
             if m:
-                agregar(f"{m.group(2)} = analogRead({_pin_analog(m.group(1))});")
+                agregar(f"{m.group(2)} = analogRead({_pin_analog(m.group(1), fqbn)});")
             else:
                 errores.append(f"Línea {num}: sintaxis inválida para leer humedad del suelo")
             continue
 
         if l_lower.startswith("leer temperatura lm35"):
             m = re.fullmatch(
-                r"leer temperatura lm35\s+([A-Za-z][A-Za-z0-9]*)\s+en\s+([A-Za-z_][A-Za-z0-9_]*)",
+                r"leer temperatura lm35\s+((?:GPIO)?\d+|A\d+)\s+en\s+([A-Za-z_][A-Za-z0-9_]*)",
                 l,
                 re.IGNORECASE,
             )
             if m:
-                pin = _pin_analog(m.group(1))
+                pin = _pin_analog(m.group(1), fqbn)
                 dest = m.group(2)
                 agregar(f"{dest} = (analogRead({pin}) * (3.3 / 4095.0)) * 100.0;")
             else:
@@ -461,12 +777,12 @@ def traducir_codigo(
 
         if l_lower.startswith("leer luz"):
             m = re.fullmatch(
-                r"leer luz\s+([A-Za-z][A-Za-z0-9]*)\s+en\s+([A-Za-z_][A-Za-z0-9_]*)",
+                r"leer luz\s+((?:GPIO)?\d+|A\d+)\s+en\s+([A-Za-z_][A-Za-z0-9_]*)",
                 l,
                 re.IGNORECASE,
             )
             if m:
-                agregar(f"{m.group(2)} = analogRead({_pin_analog(m.group(1))});")
+                agregar(f"{m.group(2)} = analogRead({_pin_analog(m.group(1), fqbn)});")
             else:
                 errores.append(f"Línea {num}: sintaxis inválida para leer luz")
             continue
@@ -474,12 +790,12 @@ def traducir_codigo(
         # --- Pin analógico genérico ---
         if "pin analógico" in l_lower or "pin analogico" in l_lower:
             m = re.fullmatch(
-                r"(?:leer pin analógico|leer pin analogico)\s*([A-Za-z][A-Za-z0-9]*)\s*(?:en\s*([A-Za-z_][A-Za-z0-9_]*)|para\s*([A-Za-z_][A-Za-z0-9_]*))?",
+                r"(?:leer pin analógico|leer pin analogico)\s*((?:GPIO)?\d+|A\d+)\s*(?:en\s*([A-Za-z_][A-Za-z0-9_]*)|para\s*([A-Za-z_][A-Za-z0-9_]*))?",
                 l,
                 re.IGNORECASE,
             )
             if m:
-                pin_arg = _pin_analog(m.group(1))
+                pin_arg = _pin_analog(m.group(1), fqbn)
                 variable_destino = m.group(2) or m.group(3)
                 if variable_destino:
                     agregar(f"{variable_destino} = analogRead({pin_arg});")
@@ -519,7 +835,10 @@ def traducir_codigo(
                 r"girar servo\s+(?:a|angulo|ángulo)\s+([A-Za-z0-9_]+)", l, re.IGNORECASE,
             )
             if m and usa_servo:
-                agregar(f"__servoIntegrated.write({m.group(1)});")
+                if usa_servo_esp32:
+                    agregar(f"__integratedServoWrite((long)({m.group(1)}));")
+                else:
+                    agregar(f"__servoIntegrated.write({m.group(1)});")
             elif m:
                 errores.append(f"Línea {num}: falta 'configurar servo pin N'")
             else:
@@ -803,6 +1122,55 @@ def traducir_codigo(
         if not web_server_served:
             errores.append("Agrega 'atender servidor web' dentro de 'repetir siempre'")
         cpp_setup.append("  __integratedServer.begin();")
+
+    if usa_oled:
+        agregar_include("#include <Wire.h>")
+        agregar_include("#include <Adafruit_GFX.h>")
+        agregar_include("#include <Adafruit_SSD1306.h>")
+        extras_globales.append(
+            "Adafruit_SSD1306 __integratedOled(128, 64, &Wire, -1);"
+        )
+        cpp_setup.extend([
+            "  Wire.begin(21, 22);",
+            "  __integratedOled.begin(SSD1306_SWITCHCAPVCC, 0x3C);",
+            "  __integratedOled.clearDisplay();",
+            "  __integratedOled.setTextColor(SSD1306_WHITE);",
+            "  __integratedOled.setTextSize(1);",
+            "  __integratedOled.display();",
+        ])
+
+    if usa_matriz_led:
+        agregar_include("#include <Adafruit_NeoPixel.h>")
+        extras_globales.append(
+            "Adafruit_NeoPixel __integratedMatrix(16, 13, NEO_GRB + NEO_KHZ800);"
+        )
+        cpp_setup.extend([
+            "  __integratedMatrix.begin();",
+            "  __integratedMatrix.setBrightness(32);",
+            "  __integratedMatrix.clear();",
+            "  __integratedMatrix.show();",
+        ])
+
+    if usa_display_7_segmentos:
+        extras_globales.append(DISPLAY_7_SEGMENTOS_CPP)
+        cpp_setup.extend([
+            "  pinMode(27, OUTPUT);",
+            "  pinMode(14, OUTPUT);",
+            "  digitalWrite(27, HIGH);",
+            "  digitalWrite(14, HIGH);",
+            "  __integratedTMClear();",
+        ])
+
+    if usa_motor_paso_a_paso:
+        extras_globales.append(MOTOR_PASO_A_PASO_CPP)
+    if motor_paso_a_paso_configurado:
+        cpp_setup.extend([
+            "  pinMode(16, OUTPUT);",
+            "  pinMode(17, OUTPUT);",
+            "  pinMode(5, OUTPUT);",
+            "  pinMode(18, OUTPUT);",
+            "  __integratedStepperRelease();",
+        ])
 
     if usa_serial:
         baud = baud_personalizado if baud_personalizado is not None else baud_default

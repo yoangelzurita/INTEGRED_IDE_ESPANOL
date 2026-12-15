@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 from pathlib import Path
 from typing import Callable, Optional
 
@@ -115,6 +116,7 @@ def ejecutar_comando(
     cmd: list,
     on_linea: Callable[[str], None],
     cwd: Optional[str] = None,
+    on_proceso: Optional[Callable[[Optional[subprocess.Popen]], None]] = None,
 ) -> int:
     """Ejecuta un comando sin shell=True y reporta cada línea de salida."""
     proceso = subprocess.Popen(
@@ -126,29 +128,65 @@ def ejecutar_comando(
         encoding="utf-8",
         errors="replace",
     )
-    assert proceso.stdout is not None
-    for linea in proceso.stdout:
-        on_linea(linea)
-    return proceso.wait()
+    if on_proceso:
+        on_proceso(proceso)
+    try:
+        assert proceso.stdout is not None
+        for linea in proceso.stdout:
+            on_linea(linea)
+        return proceso.wait()
+    finally:
+        if proceso.stdout is not None:
+            proceso.stdout.close()
+        if on_proceso:
+            on_proceso(None)
 
 
-def instalar_core(core: str, on_linea: Callable[[str], None], index_urls: Optional[list] = None) -> int:
+def instalar_core(
+    core: str,
+    on_linea: Callable[[str], None],
+    index_urls: Optional[list] = None,
+    on_proceso: Optional[Callable[[Optional[subprocess.Popen]], None]] = None,
+    cancel_event: Optional[threading.Event] = None,
+    libraries: Optional[list[str]] = None,
+) -> int:
     if index_urls:
         urls = ",".join(index_urls)
         code = ejecutar_comando(
             _cmd_base() + ["core", "update-index", "--additional-urls", urls],
             on_linea,
+            on_proceso=on_proceso,
         )
         if code != 0:
             return code
-        return ejecutar_comando(
-            _cmd_base() + ["core", "install", core, "--additional-urls", urls],
+        core_cmd = _cmd_base() + ["core", "install", core, "--additional-urls", urls]
+    else:
+        code = ejecutar_comando(
+            _cmd_base() + ["core", "update-index"],
             on_linea,
+            on_proceso=on_proceso,
         )
-    code = ejecutar_comando(_cmd_base() + ["core", "update-index"], on_linea)
+        if code != 0:
+            return code
+        core_cmd = _cmd_base() + ["core", "install", core]
+
+    if cancel_event is not None and cancel_event.is_set():
+        return 130
+    code = ejecutar_comando(core_cmd, on_linea, on_proceso=on_proceso)
     if code != 0:
         return code
-    return ejecutar_comando(_cmd_base() + ["core", "install", core], on_linea)
+
+    for library in libraries or []:
+        if cancel_event is not None and cancel_event.is_set():
+            return 130
+        code = ejecutar_comando(
+            _cmd_base() + ["lib", "install", library],
+            on_linea,
+            on_proceso=on_proceso,
+        )
+        if code != 0:
+            return code
+    return 0
 
 
 def sketch_temporal_legacy(codigo_cpp: str) -> Path:

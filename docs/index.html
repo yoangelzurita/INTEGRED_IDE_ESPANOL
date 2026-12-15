@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101b2b">
+  <meta name="description" content="Integrated: programa placas Arduino y ESP32 en español. Descarga la aplicación y aprende con el kit Pequeños Ingenieros.">
+  <title>Integrated — Programa en español</title>
+  <link rel="icon" href="assets/integrated_logo.png" type="image/png">
+  <link rel="stylesheet" href="styles.css">
+  <script src="site.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#contenido">Saltar al contenido</a>
+  <header class="site-header">
+    <a class="brand" href="#" aria-label="Integrated, inicio">
+      <img src="assets/integrated_logo.png" alt="" width="42" height="42">
+      <span>Integrated</span>
+    </a>
+    <nav aria-label="Navegación principal">
+      <a href="#caracteristicas">Características</a>
+      <a href="#kit">El kit</a>
+      <a href="#ejemplos">Ejemplos</a>
+      <a class="nav-download" href="#descargas">Descargar</a>
+    </nav>
+  </header>
+
+  <main id="contenido">
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow">IDE educativo · Arduino y ESP32</p>
+        <h1>Ideas grandes.<br><span>En tu idioma.</span></h1>
+        <p class="hero-lead">Crea proyectos electrónicos escribiendo instrucciones en español. Aprende, prueba y lleva tus ideas de la pantalla a la placa.</p>
+        <div class="hero-actions">
+          <a class="button button-primary" href="#descargas">Descargar Integrated</a>
+          <a class="button button-quiet" href="#ejemplos">Explorar ejemplos <span aria-hidden="true">↓</span></a>
+        </div>
+        <p class="hero-note">Gratis · Windows y Linux</p>
+      </div>
+      <div class="hero-art">
+        <div class="glow"></div>
+        <img src="assets/portada_integrated.png" alt="Vista de la aplicación Integrated">
+        <div class="floating-chip"><span class="status-dot"></span> Listo para crear</div>
+      </div>
+    </section>
+
+    <section class="trust-strip" aria-label="Resumen de la aplicación">
+      <span>Instrucciones en español</span>
+      <span>Vista previa C++</span>
+      <span>Más de 360 sugerencias</span>
+      <span>Kit Pequeños Ingenieros</span>
+    </section>
+
+    <section class="section" id="caracteristicas">
+      <div class="section-heading">
+        <p class="eyebrow">Tu taller digital</p>
+        <h2>De la primera línea al primer movimiento</h2>
+        <p>Integrated convierte instrucciones claras en programas para placas Arduino compatibles.</p>
+      </div>
+      <div class="feature-grid">
+        <article class="feature-card">
+          <span class="feature-icon" aria-hidden="true">Aa</span>
+          <h3>Programa en español</h3>
+          <p>Escribe órdenes sencillas, recibe sugerencias mientras programas y consulta el C++ que se genera.</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-icon" aria-hidden="true">⌘</span>
+          <h3>Aprende haciendo</h3>
+          <p>Empieza con luces y sensores, y avanza a motores, pantallas y proyectos conectados.</p>
+        </article>
+        <article class="feature-card">
+          <span class="feature-icon" aria-hidden="true">↗</span>
+          <h3>Compila y carga</h3>
+          <p>Selecciona tu placa, compila el programa y cárgalo por USB desde la misma aplicación.</p>
+        </article>
+      </div>
+    </section>
+
+    <section class="kit-section" id="kit">
+      <div class="kit-copy">
+        <p class="eyebrow">Soporte destacado</p>
+        <h2>Pequeños Ingenieros,<br>grandes descubrimientos.</h2>
+        <p>El kit educativo usa un ESP32 Dev Module e integra entradas y actuadores listos para experimentar.</p>
+        <ul class="kit-list">
+          <li>Sensores de luz, temperatura, inclinación y distancia</li>
+          <li>LEDs, bocina, relé, servo y motores</li>
+          <li>OLED, matriz LED y display de cuatro dígitos</li>
+        </ul>
+        <a class="text-link" href="#ejemplos">Ver proyectos de ejemplo <span aria-hidden="true">→</span></a>
+      </div>
+      <div class="pin-card">
+        <div class="pin-card-top"><span class="status-dot"></span> Mapa rápido del kit</div>
+        <div class="pin-row"><span>Ultrasonido</span><code>TRIG 15 · ECHO 2</code></div>
+        <div class="pin-row"><span>OLED I²C</span><code>SDA 21 · SCL 22</code></div>
+        <div class="pin-row"><span>Matriz LED</span><code>16 píxeles · GPIO 13</code></div>
+        <div class="pin-row"><span>Servo</span><code>GPIO 32</code></div>
+        <div class="pin-row"><span>Motor DC</span><code>33 · 25 · 26</code></div>
+        <p class="pin-footnote">Instala el soporte ESP32 y las bibliotecas OLED / NeoPixel desde el menú Proyecto.</p>
+      </div>
+    </section>
+
+    <section class="section examples-section" id="ejemplos">
+      <div class="section-heading">
+        <p class="eyebrow">Prueba, modifica, descubre</p>
+        <h2>Un proyecto para cada curiosidad</h2>
+        <p>Estos ejemplos están escritos en el mismo lenguaje que puedes usar en Integrated.</p>
+      </div>
+      <div class="example-layout">
+        <div class="example-tabs" role="tablist" aria-label="Ejemplos del kit"></div>
+        <article class="code-card" id="example-panel" role="tabpanel" aria-labelledby="example-tab-0">
+          <div class="code-card-head">
+            <div><span class="status-dot"></span><span id="example-title">Cargando ejemplo…</span></div>
+            <button class="copy-button" type="button" id="copy-example">Copiar código</button>
+          </div>
+          <pre><code id="example-code" aria-live="polite"></code></pre>
+          <p class="copy-status" id="copy-status" role="status"></p>
+        </article>
+      </div>
+    </section>
+
+    <section class="section download-section" id="descargas">
+      <div class="section-heading">
+        <p class="eyebrow">Empieza hoy</p>
+        <h2>Descarga y crea</h2>
+        <p>Elige tu sistema operativo. Los instaladores se publican en GitHub Releases.</p>
+      </div>
+      <div class="download-grid">
+        <article class="download-card">
+          <div class="os-icon" aria-hidden="true">⊞</div>
+          <h3>Windows</h3>
+          <p>Instalador para Windows de 64 bits.</p>
+          <a class="button button-primary download-link" data-platform="windows" href="https://github.com/yoangelzurita/INTEGRED_IDE_ESPANOL/releases/latest">Ver última versión</a>
+          <span class="download-status" id="windows-status">Abre la última versión disponible.</span>
+        </article>
+        <article class="download-card">
+          <div class="os-icon linux-icon" aria-hidden="true">◉</div>
+          <h3>Linux</h3>
+          <p>AppImage para Linux x86_64. Puede requerir FUSE 2.</p>
+          <a class="button button-secondary download-link" data-platform="linux" href="https://github.com/yoangelzurita/INTEGRED_IDE_ESPANOL/releases/latest">Ver última versión</a>
+          <span class="download-status" id="linux-status">Abre la última versión disponible.</span>
+        </article>
+      </div>
+      <p class="release-note" id="release-note">Consulta las notas y archivos en <a href="https://github.com/yoangelzurita/INTEGRED_IDE_ESPANOL/releases">GitHub Releases</a>.</p>
+    </section>
+
+    <section class="setup-section" id="primeros-pasos">
+      <div class="section-heading">
+        <p class="eyebrow">Guía rápida</p>
+        <h2>Tu primer programa, en cuatro pasos</h2>
+      </div>
+      <ol class="steps">
+        <li><span>01</span><div><h3>Instala Integrated</h3><p>Descarga el instalador adecuado para tu sistema y abre la aplicación.</p></div></li>
+        <li><span>02</span><div><h3>Prepara tu placa</h3><p>Conecta por USB, elige la placa y el puerto. Para el kit, selecciona Pequeños Ingenieros.</p></div></li>
+        <li><span>03</span><div><h3>Instala el soporte</h3><p>En Proyecto, instala el soporte de la placa actual. Para el kit, esto también prepara las bibliotecas de pantalla y matriz.</p></div></li>
+        <li><span>04</span><div><h3>Compila y carga</h3><p>Abre un ejemplo, compílalo y cárgalo. En Linux puede ser necesario tener acceso al puerto serie.</p></div></li>
+      </ol>
+      <p class="guide-link"><a href="https://github.com/yoangelzurita/INTEGRED_IDE_ESPANOL/blob/main/packaging/README.md">Leer la guía detallada de instalación y solución de problemas <span aria-hidden="true">→</span></a></p>
+    </section>
+
+    <section class="video-section">
+      <div>
+        <p class="eyebrow">Aprende en comunidad</p>
+        <h2>Próximamente: videos y proyectos</h2>
+        <p>Estamos preparando tutoriales para instalar Integrated, conectar el kit y construir proyectos paso a paso.</p>
+      </div>
+      <a class="button button-quiet" href="https://github.com/yoangelzurita/INTEGRED_IDE_ESPANOL/issues">Proponer un tutorial</a>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <a class="brand footer-brand" href="#"><img src="assets/integrated_logo.png" alt="" width="32" height="32"><span>Integrated</span></a>
+    <p>Creado para aprender, experimentar y compartir.</p>
+    <div><a href="https://github.com/yoangelzurita/INTEGRED_IDE_ESPANOL">Código fuente</a><a href="https://github.com/yoangelzurita/INTEGRED_IDE_ESPANOL/issues">Ayuda y sugerencias</a></div>
+  </footer>
+</body>
+</html>

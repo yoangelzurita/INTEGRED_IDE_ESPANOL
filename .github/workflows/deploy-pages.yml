@@ -1,0 +1,86 @@
+name: Deploy website
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "docs/**"
+      - ".github/workflows/deploy-pages.yml"
+  release:
+    types:
+      - published
+  workflow_run:
+    workflows:
+      - Build installers
+    types:
+      - completed
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Generate latest-release manifest
+        uses: actions/github-script@v7
+        with:
+          script: |
+            let release;
+            if (context.eventName === "release" && !context.payload.release.prerelease) {
+              release = context.payload.release;
+            } else {
+              try {
+                const result = await github.rest.repos.getLatestRelease({
+                  owner: context.repo.owner,
+                  repo: context.repo.repo,
+                });
+                release = result.data;
+              } catch (error) {
+                if (error.status !== 404) throw error;
+                release = {
+                  tag_name: "",
+                  html_url: `https://github.com/${context.repo.owner}/${context.repo.repo}/releases`,
+                  assets: [],
+                };
+              }
+            }
+
+            const manifest = {
+              tag_name: release.tag_name,
+              html_url: release.html_url,
+              assets: release.assets.map((asset) => ({
+                name: asset.name,
+                browser_download_url: asset.browser_download_url,
+              })),
+            };
+            const fs = require("node:fs");
+            fs.writeFileSync("docs/release.json", `${JSON.stringify(manifest, null, 2)}\n`);
+            core.info(`Prepared website release metadata for ${release.tag_name || "no release yet"}`);
+
+      - name: Upload website
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs
+
+      - name: Deploy website
+        id: deployment
+        uses: actions/deploy-pages@v4

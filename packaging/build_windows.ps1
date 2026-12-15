@@ -27,8 +27,10 @@ if (-not $InnoCompiler) {
 Push-Location $ProjectRoot
 try {
     & python -m PyInstaller --noconfirm --clean --onedir --name Integrated `
+        --icon "$ProjectRoot\assets\integrated_logo.ico" `
         --collect-all serial `
         --add-data "$ProjectRoot\assets\portada_integrated.png;assets" `
+        --add-data "$ProjectRoot\assets\integrated_logo.png;assets" `
         --add-binary "$CliPath;." main.py
     if ($LASTEXITCODE -ne 0) {
         throw "PyInstaller terminó con código $LASTEXITCODE."
