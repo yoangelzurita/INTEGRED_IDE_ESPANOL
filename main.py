@@ -5,7 +5,9 @@ Integrated — Entorno de desarrollo en español para Arduino / ESP.
 from __future__ import annotations
 
 import os
+import sys
 import threading
+from pathlib import Path
 import tkinter as tk
 from tkinter import scrolledtext, messagebox, ttk, filedialog, colorchooser, simpledialog
 
@@ -26,6 +28,8 @@ FILTROS_ARCHIVO = [
     ("Español legado", "*.es"),
     ("Todos", "*.*"),
 ]
+BASE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+PORTADA_PATH = BASE_DIR / "assets" / "portada_integrated.png"
 
 
 class LineNumberedText(tk.Frame):
@@ -338,18 +342,6 @@ class IDEInteligente(tk.Tk):
         self.header_frame.pack(fill=tk.X)
         self.header_frame.pack_propagate(False)
 
-        self.label_title = tk.Label(
-            self.header_frame, text=self.header_titulo, bg=header_bg,
-            fg=self.acento, font=("Segoe UI", 14, "bold"),
-        )
-        self.label_title.pack(side=tk.LEFT, padx=(18, 6), pady=12)
-
-        self.label_subtitle = tk.Label(
-            self.header_frame, text=self.header_subtitulo, bg=header_bg,
-            fg=self.fg_muted, font=("Segoe UI", 9),
-        )
-        self.label_subtitle.pack(side=tk.LEFT, padx=(0, 20))
-
         self.lbl_placa = tk.Label(
             self.header_frame, text="Placa", bg=header_bg,
             fg=self.fg_muted, font=("Segoe UI", 9),
@@ -390,6 +382,21 @@ class IDEInteligente(tk.Tk):
             self.header_frame, "Monitor serie", self.bg_elevado, self.abrir_monitor_serie,
         )
         self.btn_serial.pack(side=tk.LEFT, padx=10)
+
+        self.portada_image = tk.PhotoImage(file=str(PORTADA_PATH))
+        self.portada_canvas = tk.Canvas(
+            self, height=156, bg="#0F4369", highlightthickness=0, bd=0,
+        )
+        self.portada_canvas.pack(fill=tk.X, padx=10, pady=(8, 0))
+        self.portada_canvas.create_image(0, 0, image=self.portada_image, anchor=tk.NW)
+        self.portada_titulo = self.portada_canvas.create_text(
+            36, 56, anchor=tk.W, text=self.header_titulo,
+            fill=self.acento, font=("Segoe UI", 25, "bold"),
+        )
+        self.portada_subtitulo = self.portada_canvas.create_text(
+            38, 101, anchor=tk.W, text=self.header_subtitulo,
+            fill=self.fg_muted, font=("Segoe UI", 11),
+        )
 
         # Barra de acciones visibles (no solo menú)
         self.toolbar = tk.Frame(self, bg=self.bg_principal, height=48)
@@ -856,8 +863,13 @@ class IDEInteligente(tk.Tk):
         self.configure(bg=self.bg_principal)
         header_bg = self.header_color or self.bg_secundario
         self.header_frame.config(bg=header_bg)
-        self.label_title.config(bg=header_bg, fg=self.acento, text=self.header_titulo)
-        self.label_subtitle.config(bg=header_bg, fg=self.fg_muted, text=self.header_subtitulo)
+        self.portada_canvas.config(bg=header_bg)
+        self.portada_canvas.itemconfigure(
+            self.portada_titulo, fill=self.acento, text=self.header_titulo,
+        )
+        self.portada_canvas.itemconfigure(
+            self.portada_subtitulo, fill=self.fg_muted, text=self.header_subtitulo,
+        )
         self.lbl_placa.config(bg=header_bg, fg=self.fg_muted)
         self.lbl_puerto.config(bg=header_bg, fg=self.fg_muted)
         if hasattr(self, "toolbar"):

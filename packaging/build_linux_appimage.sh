@@ -33,7 +33,9 @@ fi
 
 cd "$PROJECT_ROOT"
 python3 -m PyInstaller --noconfirm --clean --onedir --name Integrated \
-    --collect-all serial --add-binary "$CLI_PATH:." main.py
+    --collect-all serial \
+    --add-data "$PROJECT_ROOT/assets/portada_integrated.png:assets" \
+    --add-binary "$CLI_PATH:." main.py
 
 rm -rf "$APP_DIR"
 mkdir -p "$APP_DIR/usr/bin" "$APP_DIR/usr/share/icons/hicolor/128x128/apps" "$OUTPUT_DIR"
@@ -87,6 +89,7 @@ png += chunk(b"IEND", b"")
 with open(sys.argv[1], "wb") as icon:
     icon.write(png)
 PY
+cp "$APP_DIR/usr/share/icons/hicolor/128x128/apps/integrated.png" "$APP_DIR/integrated.png"
 ln -s usr/share/icons/hicolor/128x128/apps/integrated.png "$APP_DIR/.DirIcon"
 
 "$APPIMAGETOOL" "$APP_DIR" "$OUTPUT_DIR/Integrated-$APP_VERSION-$HOST_ARCH.AppImage"

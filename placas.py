@@ -4,6 +4,7 @@
 PLACAS = {
     "ESP32 S2 Mini": ("esp32:esp32:lolin_s2_mini", 115200, "esp32:esp32"),
     "ESP32 Dev Module": ("esp32:esp32:esp32", 115200, "esp32:esp32"),
+    "kit_educativo_pequeños_ingenieros": ("esp32:esp32:esp32", 115200, "esp32:esp32"),
     "ESP32-S3 Dev Module": ("esp32:esp32:esp32s3", 115200, "esp32:esp32"),
     "ESP32-C3 Dev Module": ("esp32:esp32:esp32c3", 115200, "esp32:esp32"),
     "ESP8266 NodeMCU": ("esp8266:esp8266:nodemcuv2", 115200, "esp8266:esp8266"),

@@ -35,6 +35,9 @@ Si `arduino-cli` no está en el `PATH`, define `ARDUINO_CLI` con la ruta al
 ejecutable. El AppImage queda en `packaging/output`. El usuario debe tener
 permisos para acceder al puerto serie; en algunas distribuciones esto requiere
 pertenecer al grupo `dialout` y volver a iniciar sesión.
+Para ejecutarlo, dale permisos con `chmod +x` y ábrelo; si la distribución no
+tiene FUSE 2 disponible, instala el paquete de compatibilidad FUSE 2 de esa
+distribución antes de ejecutar el AppImage.
 El script reconoce `x86_64` y `aarch64` y construye para la arquitectura del
 sistema donde se ejecuta.
 
